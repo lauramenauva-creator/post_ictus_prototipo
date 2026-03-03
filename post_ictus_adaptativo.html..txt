@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Rehabilitación Post-Ictus – Tablet Adaptativa</title>
+<style>
+body {
+    margin:0;
+    background:black;
+    color:white;
+    font-family:Arial, sans-serif;
+    overflow:hidden;
+    touch-action: manipulation;
+}
+#numero {
+    position:absolute;
+    top:40%;
+    left:50%;
+    transform:translate(-50%,-50%);
+    font-size:90px;
+    font-weight:bold;
+}
+#flecha {
+    position:absolute;
+    display:none;
+    font-size:20px;
+}
+#panel {
+    position:absolute;
+    top:10px;
+    left:10px;
+    font-size:14px;
+}
+#botones {
+    position:absolute;
+    bottom:20px;
+    left:50%;
+    transform:translateX(-50%);
+    display:flex;
+    gap:20px;
+}
+button{
+    width:80px;
+    height:80px;
+    font-size:40px;
+    border-radius:10px;
+    border:none;
+    background:white;
+    color:black;
+    touch-action: manipulation;
+}
+#menu{
+    position:absolute;
+    top:35%;
+    left:50%;
+    transform:translate(-50%,-50%);
+    text-align:center;
+}
+</style>
+</head>
+<body>
+
+<div id="menu">
+    <h2>Rehabilitación Post-Ictus</h2>
+    <button onclick="iniciar('izquierdo')">Hemicampo Izquierdo</button>
+    <button onclick="iniciar('derecho')">Hemicampo Derecho</button>
+</div>
+
+<div id="numero"></div>
+<div id="flecha"></div>
+<div id="panel"></div>
+
+<div id="botones" style="display:none;">
+    <button onclick="responder('ArrowUp')">↑</button>
+    <button onclick="responder('ArrowLeft')">←</button>
+    <button onclick="responder('ArrowDown')">↓</button>
+    <button onclick="responder('ArrowRight')">→</button>
+</div>
+
+<script>
+const DURACION = 10*60*1000; // 10 minutos
+const DIRECCIONES=["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"];
+const SIMBOLOS={"ArrowUp":"↑","ArrowDown":"↓","ArrowLeft":"←","ArrowRight":"→"};
+let ANGULOS=[10,20,30]; // adaptables
+let intervaloBase=3000;
+
+let hemicampo=null;
+let inicio;
+let activa=false;
+let direccionActual;
+let tiempoAparicion;
+let resultados=[];
+
+const numero=document.getElementById("numero");
+const flecha=document.getElementById("flecha");
+const panel=document.getElementById("panel");
+const menu=document.getElementById("menu");
+const botones=document.getElementById("botones");
+
+function iniciar(campo){
+    hemicampo=campo;
+    menu.style.display="none";
+    botones.style.display="flex";
+    inicio=Date.now();
+    setInterval(()=>numero.textContent=Math.floor(Math.random()*9)+1,1000);
+    programar();
+    actualizarPanel();
+}
+
+function programar(){
+    // Intervalo adaptativo basado en desempeño
+    let aciertosUltimos5 = resultados.slice(-5).filter(r=>r.reaccion==="correcto").length;
+    let ajusteIntervalo = 0;
+    if(aciertosUltimos5>=4) ajusteIntervalo=-500;
+    if(aciertosUltimos5<=2) ajusteIntervalo=+500;
+
+    let intervalo=intervaloBase + Math.random()*1000 + ajusteIntervalo;
+    intervalo=Math.max(1500, Math.min(5000, intervalo)); // límites 1.5-5s
+
+    setTimeout(()=>{
+        if(activa) registrarOmisión();
+        generar();
+        programar();
+    },intervalo);
+}
+
+function generar(){
+    if(Date.now()-inicio>DURACION){ finalizar(); return; }
+
+    activa=true;
+    direccionActual=DIRECCIONES[Math.floor(Math.random()*4)];
+    flecha.textContent=SIMBOLOS[direccionActual];
+    flecha.style.display="block";
+    flecha.style.fontSize="20px";
+
+    // Ajuste adaptativo de excentricidad según desempeño
+    let ultimos10 = resultados.slice(-10);
+    let omisiones = ultimos10.filter(r=>r.reaccion==="omision").length;
+    let angulosBase=[10,20,30];
+    if(omisiones>=3) ANGULOS=[10,20]; // reducir excentricidad si muchas omisiones
+    else ANGULOS=angulosBase;        // normal
+
+    let ang=ANGULOS[Math.floor(Math.random()*ANGULOS.length)];
+    let rad=ang*Math.PI/180;
+    let radio=Math.min(window.innerWidth,window.innerHeight)/3;
+
+    if(hemicampo==="izquierdo") rad=Math.PI - rad;
+
+    let x=window.innerWidth/2 + radio*Math.cos(rad);
+    let y=window.innerHeight/2 - radio*Math.sin(rad);
+
+    flecha.style.left=x+"px";
+    flecha.style.top=y+"px";
+
+    tiempoAparicion=performance.now();
+}
+
+function responder(key){
+    if(!activa) return;
+
+    let rt=performance.now()-tiempoAparicion;
+    let reaccion=key===direccionActual?"correcto":"incorrecto";
+
+    resultados.push({
+        hemicampo: hemicampo,
+        reaccion: reaccion,
+        tiempo_ms: Math.round(rt)
+    });
+
+    activa=false;
+    flecha.style.display="none";
+}
+
+function registrarOmisión(){
+    resultados.push({
+        hemicampo: hemicampo,
+        reaccion:"omision",
+        tiempo_ms:null
+    });
+    activa=false;
+    flecha.style.display="none";
+}
+
+function finalizar(){
+    let csv="hemicampo,reaccion,tiempo_ms\n";
+    resultados.forEach(r=>{
+        csv+=`${r.hemicampo},${r.reaccion},${r.tiempo_ms}\n`;
+    });
+    let blob=new Blob([csv],{type:"text/csv"});
+    let url=URL.createObjectURL(blob);
+    let a=document.createElement("a");
+    a.href=url;
+    a.download="resultados_post_ictus_adaptativo.csv";
+    a.click();
+
+    alert("Sesión finalizada. CSV descargado.");
+    location.reload();
+}
+
+function actualizarPanel(){
+    let restante=Math.max(0,DURACION-(Date.now()-inicio));
+    let min=Math.floor(restante/60000);
+    let seg=Math.floor((restante%60000)/1000);
+    panel.textContent=`Hemicampo: ${hemicampo} | Tiempo restante: ${min}:${seg<10?"0":""}${seg} | Ensayos: ${resultados.length}`;
+    if(restante>0) requestAnimationFrame(actualizarPanel);
+}
+</script>
+
+</body>
+</html>
